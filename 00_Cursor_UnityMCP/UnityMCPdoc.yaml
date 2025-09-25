@@ -1,0 +1,216 @@
+minigame
+    # UnityMCP MiniGame Instruction
+    # 目的: UnityMCP 経由で Unity エディタを操作し、最小構成のミニゲームを自動生成できる指示テンプレート
+    # 使い方: GameContent を差し替えるだけで別ジャンルのミニゲームにも流用可能
+    Meta:
+        name: "UnityMCP_MiniGame_Generator"
+        version: "1.0.0"
+        author: "あなたのチーム名"
+        description: >
+            UnityMCP のツール呼び出し（manage_scene / manage_gameobject / manage_script / manage_menu_item など）を
+            前提としたミニゲーム自動生成手順。テンプレ化された各ステップは再実行可能で、差分適用を想定。
+    Prerequisites:
+        unity_version: "2021.3+ または 2022.3+ LTS 推奨"
+        python: "3.12+"
+        uv: "latest"
+        editor_status_check: "Window > MCP for Unity で Connected が緑"
+        project_state:
+            - "空の 3D/2D プロジェクト、または新規シーンで実行"
+            - "Git 等でバージョン管理（Push 前に Play 動作確認）"
+        safety:
+            - "スクリプト編集は validate_script を通す"
+            - "Prefab 化は最後に行い、差分が安定してから"
+    Variables:
+        Project:
+            scene_name: "Main"
+            root_path: "Root"
+        Player:
+            name: "Player"
+            start_position: { x: 0, y: 0, z: 0 }
+        Camera:
+            name: "Main Camera"
+        UI:
+            canvas_name: "Canvas"
+            event_system_name: "EventSystem"
+        Build:
+            platform: "StandaloneOSX" # "StandaloneWindows64" などに変更可
+            output_path: "Builds/MiniGame"
+    # ▼▼▼ ここを差し替えるだけでゲーム内容が変わる ▼▼▼
+    GameContent:
+        @GameContent.yamlを参照してください
+    # ▲▲▲ 差し替えポイント終わり ▲▲▲
+    Pipeline:
+        - id: "scene.ensure"
+            goal: "新規シーン作成または既存シーン Main を開く"
+            tool_calls:
+                - tool: "manage_scene.create_or_open"
+                    args: { sceneName: "${Project.scene_name}" }
+                - tool: "manage_scene.get_hierarchy"
+                    args: { includePaths: true }
+            validation:
+                - "ヒエラルキーのルートに ${Project.root_path} がなければ作成"
+        - id: "scaffold.root"
+            goal: "ルート GameObject 群の用意"
+            tool_calls:
+                - tool: "manage_gameobject.ensure_path"
+                    args: { path: "${Project.root_path}" }
+                - tool: "manage_gameobject.ensure_child"
+                    args: { parentPath: "${Project.root_path}", name: "${Player.name}" }
+                - tool: "manage_gameobject.ensure_child"
+                    args: { parentPath: "${Project.root_path}", name: "Systems" }
+            post:
+                - "Player に Rigidbody と CapsuleCollider を付与、Tag を Player に設定"
+        - id: "player.setup"
+            goal: "プレイヤーの初期化と見た目・挙動の付与"
+            tool_calls:
+                - tool: "manage_gameobject.add_component"
+                    args: { path: "${Project.root_path}/${Player.name}", componentType: "Rigidbody" }
+                - tool: "manage_gameobject.add_component"
+                    args: { path: "${Project.root_path}/${Player.name}", componentType: "CapsuleCollider" }
+                - tool: "manage_gameobject.set_transform"
+                    args:
+                        path: "${Project.root_path}/${Player.name}"
+                        position: "${Player.start_position}"
+                - tool: "manage_script.write_or_update"
+                    args: { path: "Assets/Scripts/PlayerController.cs", content: "{{GameContent.components.player_scripts[0].content}}" }
+                - tool: "manage_gameobject.add_component"
+                    args: { path: "${Project.root_path}/${Player.name}", componentType: "PlayerController" }
+                - tool: "manage_gameobject.set_tag"
+                    args: { path: "${Project.root_path}/${Player.name}", tag: "Player" }
+                - tool: "manage_asset.apply_material_if_exists"
+                    args: { path: "${Project.root_path}/${Player.name}", materialPath: "{{GameContent.assets.player_material}}" }
+            validation:
+                - "Player に Rigidbody/Collider/PlayerController が存在"
+                - "エラーなしでコンパイル"
+        - id: "camera.ensure"
+            goal: "カメラの追従を設定"
+            tool_calls:
+                - tool: "manage_gameobject.ensure_by_name"
+                    args: { name: "${Camera.name}" }
+                - tool: "manage_script.write_or_update"
+                    args: { path: "Assets/Scripts/ThirdPersonCamera.cs", content: "{{GameContent.camera_scripts[0].content}}" }
+                - tool: "manage_gameobject.add_component"
+                    args: { name: "${Camera.name}", componentType: "ThirdPersonCamera" }
+                - tool: "manage_gameobject.set_component_property"
+                    args:
+                        name: "${Camera.name}"
+                        componentType: "ThirdPersonCamera"
+                        property: "target"
+                        valueRef:
+                            path: "${Project.root_path}/${Player.name}"
+            validation:
+                - "Play モードでカメラがプレイヤーを追従"
+        - id: "systems.score"
+            goal: "スコア・制限時間のシステムと UI を配置"
+            condition: "{{GameContent.ui.create == true}}"
+            tool_calls:
+                - tool: "manage_gameobject.ensure_child"
+                    args: { parentPath: "${Project.root_path}/Systems", name: "GameSystems" }
+                - tool: "manage_script.write_or_update"
+                    args:
+                        path: "Assets/Scripts/ScoreManager.cs"
+                        content: "{{GameContent.components.player_scripts[1].content}}"
+                - tool: "manage_gameobject.add_component"
+                    args: { path: "${Project.root_path}/Systems/GameSystems", componentType: "ScoreManager" }
+                - tool: "manage_gameobject.set_component_property"
+                    args:
+                        path: "${Project.root_path}/Systems/GameSystems"
+                        componentType: "ScoreManager"
+                        property: "targetScore"
+                        value: "{{GameContent.rules.target_score}}"
+                - tool: "manage_gameobject.set_component_property"
+                    args:
+                        path: "${Project.root_path}/Systems/GameSystems"
+                        componentType: "ScoreManager"
+                        property: "timeLimit"
+                        value: "{{GameContent.rules.time_limit_sec}}"
+                - tool: "manage_ui.ensure_canvas_and_eventsystem"
+                    args: { canvasName: "${UI.canvas_name}", eventSystemName: "${UI.event_system_name}" }
+                - tool: "manage_ui.ensure_texts"
+                    args:
+                        canvasName: "${UI.canvas_name}"
+                        texts: "{{GameContent.ui.texts}}"
+                - tool: "manage_ui.ensure_panels"
+                    args:
+                        canvasName: "${UI.canvas_name}"
+                        panels: "{{GameContent.ui.panels}}"
+                - tool: "manage_ui.bind_score_manager"
+                    args:
+                        scoreManagerPath: "${Project.root_path}/Systems/GameSystems"
+                        scoreTextName: "ScoreText"
+                        timerTextName: "TimerText"
+                        winPanelName: "WinPanel"
+                        losePanelName: "LosePanel"
+            validation:
+                - "Play でスコア/タイマー UI が更新される"
+        - id: "content.spawn"
+            goal: "ゲーム用のコイン等をスポーン"
+            tool_calls:
+                - tool: "manage_gameobject.ensure_child"
+                    args: { parentPath: "${Project.root_path}", name: "Stage" }
+                - tool: "manage_scene.scatter_prefab"
+                    args:
+                        parentPath: "${Project.root_path}/Stage"
+                        prefabPath: "{{GameContent.assets.coin_prefab}}"
+                        count: "{{GameContent.rules.target_score * 2}}"
+                        area: { center: {x: 0, y: 0, z: 0}, size: {x: 30, y: 0, z: 30} }
+                - tool: "manage_script.write_or_update"
+                    args: { path: "Assets/Scripts/Coin.cs", content: "{{GameContent.components.player_scripts[2].content}}" }
+                - tool: "manage_gameobject.add_component_bulk"
+                    args:
+                        parentPath: "${Project.root_path}/Stage"
+                        filter: { nameContains: "Coin" }
+                        componentType: "Coin"
+            validation:
+                - "Coin に Trigger 付き Collider があり Player で取得可能"
+        - id: "physics.layers"
+            goal: "レイヤー/物理設定の最小化"
+            tool_calls:
+                - tool: "manage_menu_item.execute"
+                    args: { path: "Edit/Project Settings..." }
+                - tool: "manage_project.set_layer"
+                    args: { name: "Pickup", index: 8 }
+                - tool: "manage_gameobject.set_layer_bulk"
+                    args:
+                        parentPath: "${Project.root_path}/Stage"
+                        filter: { nameContains: "Coin" }
+                        layer: "Pickup"
+        - id: "prefabize"
+            goal: "安定化のため主要オブジェクトを Prefab 化"
+            tool_calls:
+                - tool: "manage_asset.create_prefab"
+                    args: { dstPath: "Assets/Prefabs/Player.prefab", fromPath: "${Project.root_path}/${Player.name}" }
+                - tool: "manage_asset.create_prefab"
+                    args: { dstPath: "Assets/Prefabs/GameSystems.prefab", fromPath: "${Project.root_path}/Systems/GameSystems" }
+        - id: "save_and_playtest"
+            goal: "保存して Play テスト、自動で数秒再生して停止"
+            tool_calls:
+                - tool: "manage_scene.save"
+                    args: {}
+                - tool: "manage_menu_item.execute"
+                    args: { path: "Edit/Play" }
+                - tool: "manage_scene.wait"
+                    args: { seconds: 5 }
+                - tool: "manage_menu_item.execute"
+                    args: { path: "Edit/Play" }
+        - id: "build"
+            goal: "スタンドアロン向けにビルド"
+            tool_calls:
+                - tool: "manage_build.configure"
+                    args: { scenesInBuild: ["Assets/Scenes/${Project.scene_name}.unity"], platform: "${Build.platform}" }
+                - tool: "manage_build.run"
+                    args: { platform: "${Build.platform}", outputPath: "${Build.output_path}" }
+    Rollback:
+        strategy:
+            - "エラー時は直前ステップの再実行と validate_script のログ確認"
+            - "Prefab 作成前ならシーンの Revert、作成後は Git で差分巻き戻し"
+    Notes:
+        portability:
+            - "2D 化したい場合は Camera 設定と Player の物理挙動を 2D 版に差し替え"
+            - "ジャンル変更は GameContent だけ編集（スクリプト中のロジック差し替え）"
+        performance:
+            - "scatter_prefab の count が大きい場合は段階生成または距離ベースの有効化"
+        QA:
+            - "自動 Play テストを短時間で回し、Win/Lose 両方の分岐を最小ケースで検証"
+    ImageFiles:
+        @dummy_images_colored に格納されているファイルを使用する

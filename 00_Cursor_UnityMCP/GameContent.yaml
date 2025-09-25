@@ -1,0 +1,133 @@
+meta:
+  title: "Space Invaders-like"
+  version: "0.1.0"
+  unity:
+    editor_min: "2022.3 LTS"
+    render_pipeline: "URP"
+    template: "2D URP"
+  platforms:
+    primary: "PC"
+    targets:
+      - name: "Windows"
+        arch: "x86_64"
+      - name: "macOS"
+        arch: "x86_64, AppleSilicon"
+    resolution_policy:
+      default: { width: 1920, height: 1080, fullscreen: false }
+      aspect_ratios: [ "16:9", "16:10" ]
+  packages:
+    - com.unity.render-pipelines.universal@latest
+    - com.unity.inputsystem@latest
+    - com.unity.addressables@latest
+    - com.unity.cinemachine@latest
+    - com.unity.textmeshpro@latest
+
+conventions:
+  folders:
+    - "Assets/_Project/Art"
+    - "Assets/_Project/Audio"
+    - "Assets/_Project/Fonts"
+    - "Assets/_Project/Prefabs"
+    - "Assets/_Project/Scenes"
+    - "Assets/_Project/Scripts"
+    - "Assets/_Project/ScriptableObjects"
+    - "Assets/_Project/Settings"
+    - "Assets/_Project/UI"
+  naming:
+    prefab: "pf_{Category}_{Name}"
+    so: "so_{Category}_{Name}"
+    material: "mat_{Name}"
+    sprite: "spr_{Name}"
+    scene: "scn_{Order}_{Name}"
+  code_style:
+    lang: "C# 9"
+    asmdef:
+      enabled: true
+      assemblies:
+        - name: "Game.Runtime"
+          references: []
+        - name: "Game.Tests"
+          references: [ "Game.Runtime" ]
+    namespaces: "Company.Game"
+
+project_settings:
+  time:
+    fixedDeltaTime: 0.02
+    targetFrameRate: 120
+  physics2D:
+    gravity: { x: 0, y: 0 }
+    velocityIterations: 8
+    positionIterations: 3
+    queriesHitTriggers: true
+  input_system:
+    active_backend: "Unity Input System"
+    default_bindings:
+      move: { type: "Vector2", keyboard: "A/D or Left/Right", gamepad: "LeftStick X" }
+      fire: { type: "Button", keyboard: "Space/LeftCtrl", gamepad: "A" }
+      pause: { type: "Button", keyboard: "Escape", gamepad: "Start" }
+  layers:
+    - "Player"
+    - "Enemy"
+    - "Bullet_Player"
+    - "Bullet_Enemy"
+    - "Shield"
+    - "UI"
+  sorting_layers:
+    - "BG"
+    - "Entities"
+    - "Bullets"
+    - "FX"
+    - "UI"
+
+scenes:
+  bootstrap: "scn_00_Boot"
+  main_menu: "scn_01_Title"
+  game: "scn_02_Game"
+  result: "scn_03_Result"
+  dependencies:
+    bootstrap_loads: [ "scn_01_Title" ]
+  lighting:
+    ambient_color: "#0C0F1A"
+    post_processing: true
+
+camera:
+  type: "Orthographic"
+  size: 5.0
+  position: { x: 0, y: 0, z: -10 }
+  boundaries_world:
+    min: { x: -8.5, y: -4.5 }
+    max: { x: 8.5, y: 4.5 }
+
+gameplay:
+  loop:
+    phases: [ "SpawnWave", "PlayerActs", "EnemyActs", "ResolveCollisions", "CheckWinLose" ]
+    win_condition: "全敵撃破"
+    lose_conditions:
+      - "敵が画面下端に到達"
+      - "プレイヤー耐久値0"
+  board:
+    width_cells: 11
+    height_cells: 6
+    cell_size: { x: 1.0, y: 0.8 }
+    enemy_margin_top: 1.0
+    left_right_padding: 0.5
+  difficulty:
+    scheme: "Wave-based speed-up"
+    speed_curve: "AnimationCurve: starts slow, increases per enemy death"
+    waves:
+      - id: "wave_1"
+        enemy_rows: 4
+        enemy_cols: 8
+        composition: [ "grunt", "grunt", "grunt", "brute" ]
+        enemy_base_speed: 0.8
+        fire_rate_per_row: 0.2
+      - id: "wave_2"
+        enemy_rows: 5
+        enemy_cols: 10
+        composition: [ "grunt", "grunt", "shooter", "shooter", "brute" ]
+        enemy_base_speed: 1.0
+        fire_rate_per_row: 0.28
+      - id: "wave_boss"
+        enemy_rows: 1
+        enemy_cols: 1
+        composition:

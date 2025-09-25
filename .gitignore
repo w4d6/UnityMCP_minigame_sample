@@ -1,0 +1,43 @@
+# Unity
+Library/
+Temp/
+Obj/
+Logs/
+MemoryCaptures/
+Build/
+Builds/
+UserSettings/
+
+# OS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Crash and reports
+*.pidb
+*.suo
+*.user
+*.userprefs
+*.csproj
+*.unityproj
+*.sln
+*.tmp
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Generated
+ExportedObj/
+
+# Unity cache
+Assets/AssetStoreTools*
+
+# Addressables
+ServerData/
+
+# Rider
+*.sln.iml
